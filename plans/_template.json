@@ -1,0 +1,93 @@
+{
+  "schema_version": "1.0",
+  "site": "example",
+  "page_type": "news_article",
+  "template": "standard_article",
+  "meta": {
+    "plan_version": "v1",
+    "generated_at": "2026-01-01T00:00:00+08:00",
+    "examples": [
+      {
+        "url": "https://example.com/article/1",
+        "fixture": "data/fixtures/example/article_001.html",
+        "note": "示例页面"
+      }
+    ]
+  },
+  "fields": {
+    "title": {
+      "candidates": [
+        {
+          "selector": "h1"
+        }
+      ],
+      "required": true
+    },
+    "description": {
+      "candidates": [
+        {
+          "selector": "meta[name='description']",
+          "attr": "content"
+        }
+      ]
+    },
+    "author": {
+      "candidates": [
+        {
+          "selector": ".author"
+        }
+      ]
+    },
+    "published_at": {
+      "candidates": [
+        {
+          "selector": "time",
+          "attr": "datetime"
+        }
+      ]
+    },
+    "content": {
+      "candidates": [
+        {
+          "selector": "article p"
+        }
+      ],
+      "multiple": true,
+      "join": "\n",
+      "required": true
+    },
+    "source": {
+      "candidates": [
+        {
+          "selector": ".source"
+        }
+      ]
+    },
+    "images": {
+      "candidates": [
+        {
+          "selector": "article img",
+          "attr": "src"
+        }
+      ],
+      "multiple": true,
+      "transform": [
+        "absolute_url",
+        "dedupe"
+      ]
+    },
+    "videos": {
+      "candidates": [
+        {
+          "selector": "article video",
+          "attr": "src"
+        }
+      ],
+      "multiple": true,
+      "transform": [
+        "absolute_url",
+        "dedupe"
+      ]
+    }
+  }
+}

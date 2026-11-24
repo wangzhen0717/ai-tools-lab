@@ -3,18 +3,20 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent / "src"))
 
-from api_lab.config import get_zhipu_api_key
+from api_lab.config import get_llm_config
 
 
 def main() -> None:
-    api_key = get_zhipu_api_key()
-
-    if api_key is None:
-        print("未读取到 ZHIPU_API_KEY：请复制 .env.example 为 .env 并填入真实 Key。")
+    try:
+        config = get_llm_config()
+    except RuntimeError as exc:
+        print(exc)
         return
 
-    print(f"已读取到 ZHIPU_API_KEY（长度 {len(api_key)}），环境变量读取正常。")
-    print("下一步可在此接入 requests 调用智谱 API。")
+    print(
+        f"LLM 配置读取正常：model={config.model}，"
+        f"base_url={config.base_url}，Key 长度 {len(config.api_key)}。"
+    )
 
 
 if __name__ == "__main__":
