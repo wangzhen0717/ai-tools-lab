@@ -46,12 +46,12 @@ FIELDS = {
         "images": {
             "candidates": [{"selector": "article img", "attr": "src"}],
             "multiple": True,
-            "transform": ["absolute_url", "dedupe"],
+            "transform": ["absolute_url", "dedupe_media"],
         },
         "videos": {
             "candidates": [{"selector": "article video", "attr": "src"}],
             "multiple": True,
-            "transform": ["absolute_url", "dedupe"],
+            "transform": ["absolute_url", "dedupe_media"],
         },
     }
 }

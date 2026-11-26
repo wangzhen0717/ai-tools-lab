@@ -4,7 +4,7 @@ import re
 from dataclasses import dataclass
 from datetime import datetime
 from typing import Any
-from urllib.parse import urljoin
+from urllib.parse import urljoin, urlsplit, urlunsplit
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from parsel import Selector
@@ -14,7 +14,11 @@ OUTPUT_FIELD_NAMES = ("title", "description", "author", "published_at", "content
 MEDIA_FIELD_NAMES = ("images", "videos")
 ALLOWED_FIELD_NAMES = frozenset(OUTPUT_FIELD_NAMES + MEDIA_FIELD_NAMES)
 ATTR_RE = re.compile(r"[A-Za-z_:][-A-Za-z0-9_:.]*")
-SIMPLE_TRANSFORMS = frozenset({"absolute_url", "dedupe"})
+SIMPLE_TRANSFORMS = frozenset({"absolute_url", "dedupe", "dedupe_media"})
+MEDIA_SIZE_SUFFIX_RE = re.compile(
+    r"(?:[_-](?:a)?(\d+)x(\d+)|@([0-9.]+)x)(?=\.[A-Za-z0-9]+$)",
+    re.IGNORECASE,
+)
 
 
 @dataclass(frozen=True)
@@ -206,8 +210,13 @@ def validate_plan(plan: dict[str, Any]) -> PlanValidation:
                 error = _validate_transform(transform)
                 if error:
                     errors.append(f"{prefix}.transform：{error}")
-                if transform == "dedupe" and not multiple:
-                    warnings.append(f"{prefix}.transform 中的 dedupe 只对列表生效")
+                if transform in {"dedupe", "dedupe_media"} and not multiple:
+                    warnings.append(f"{prefix}.transform 中的 {transform} 只对列表生效")
+                if transform == "dedupe_media" and field_name not in MEDIA_FIELD_NAMES:
+                    errors.append(f"{prefix}.transform 中的 dedupe_media 只适用于 images/videos")
+
+            if field_name in MEDIA_FIELD_NAMES and "dedupe_media" not in transforms:
+                warnings.append(f"{prefix} 建议使用 dedupe_media 合并同图不同规格")
 
     return PlanValidation(tuple(errors), tuple(warnings))
 
@@ -239,7 +248,7 @@ def _extract_candidate_values(
 def _apply_scalar_transforms(value: str, transforms: list[str], base_url: str) -> str:
     value = value.strip()
     for transform in transforms:
-        if transform == "dedupe":
+        if transform in {"dedupe", "dedupe_media"}:
             continue
         if transform.startswith("strip_prefix:"):
             prefix = transform.split(":", 1)[1]
@@ -264,6 +273,40 @@ def _dedupe(values: list[str]) -> list[str]:
             continue
         seen.add(value)
         result.append(value)
+    return result
+
+
+def _media_variant_key_and_score(url: str) -> tuple[str, tuple[int, int]]:
+    parsed = urlsplit(url)
+    match = MEDIA_SIZE_SUFFIX_RE.search(parsed.path)
+    if not match:
+        return url, (1, 0)
+
+    path = parsed.path[: match.start()] + parsed.path[match.end() :]
+    canonical = urlunsplit((parsed.scheme, parsed.netloc, path, parsed.query, parsed.fragment))
+
+    if match.group(1) and match.group(2):
+        score = int(match.group(1)) * int(match.group(2))
+    else:
+        score = 0
+    return canonical, (0, score)
+
+
+def _dedupe_media(values: list[str]) -> list[str]:
+    groups: dict[str, list[tuple[str, tuple[int, int]]]] = {}
+    order: list[str] = []
+
+    for url in values:
+        key, score = _media_variant_key_and_score(url)
+        if key not in groups:
+            groups[key] = []
+            order.append(key)
+        groups[key].append((url, score))
+
+    result: list[str] = []
+    for key in order:
+        best_url = max(groups[key], key=lambda item: item[1])[0]
+        result.append(best_url)
     return result
 
 
@@ -422,7 +465,9 @@ def execute_plan(plan: dict[str, Any], html: str, url: str) -> ExecutionResult:
                 _apply_scalar_transforms(value, transforms, url) for value in values
             ]
             transformed = [value for value in transformed if value]
-            if "dedupe" in transforms:
+            if "dedupe_media" in transforms:
+                transformed = _dedupe_media(transformed)
+            elif "dedupe" in transforms:
                 transformed = _dedupe(transformed)
         except (ValueError, OverflowError, OSError) as exc:
             warnings.append(f"{media_field}: transform 失败：{exc}")

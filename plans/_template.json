@@ -73,7 +73,7 @@
       "multiple": true,
       "transform": [
         "absolute_url",
-        "dedupe"
+        "dedupe_media"
       ]
     },
     "videos": {
@@ -86,7 +86,7 @@
       "multiple": true,
       "transform": [
         "absolute_url",
-        "dedupe"
+        "dedupe_media"
       ]
     }
   }

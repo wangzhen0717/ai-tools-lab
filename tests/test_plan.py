@@ -75,12 +75,12 @@ def make_plan() -> dict:
             "images": {
                 "candidates": [{"selector": "article img", "attr": "src"}],
                 "multiple": True,
-                "transform": ["absolute_url", "dedupe"],
+                "transform": ["absolute_url", "dedupe_media"],
             },
             "videos": {
                 "candidates": [{"selector": "article video", "attr": "src"}],
                 "multiple": True,
-                "transform": ["absolute_url", "dedupe"],
+                "transform": ["absolute_url", "dedupe_media"],
             },
         },
     }
@@ -209,3 +209,63 @@ def test_unix_timestamp_requires_transform():
 
     assert not result.ok
     assert any("Unix 时间戳" in error for error in result.errors)
+
+
+def test_dedupe_media_prefers_original():
+    plan = make_plan()
+    html = HTML.replace('<img src="/a.jpg">', '<img src="/a_300x200.jpg">', 1)
+
+    result = execute_plan(plan, html, URL)
+
+    assert result.ok, result.errors
+    image_urls = [item["url"] for item in result.media if item["type"] == "image"]
+    assert image_urls == ["https://example.com/a.jpg"]
+
+
+def test_dedupe_media_prefers_largest_variant_without_original():
+    plan = make_plan()
+    html = HTML.replace('<img src="/a.jpg">', '<img src="/a_300x200.jpg">', 1).replace(
+        '<img src="/a.jpg">', '<img src="/a_800x600.jpg">', 1
+    )
+
+    result = execute_plan(plan, html, URL)
+
+    assert result.ok, result.errors
+    image_urls = [item["url"] for item in result.media if item["type"] == "image"]
+    assert image_urls == ["https://example.com/a_800x600.jpg"]
+
+
+def test_dedupe_media_keeps_distinct_images():
+    plan = make_plan()
+    html = HTML.replace('<img src="/a.jpg">', '<img src="/b.jpg">', 1)
+
+    result = execute_plan(plan, html, URL)
+
+    assert result.ok, result.errors
+    image_urls = {item["url"] for item in result.media if item["type"] == "image"}
+    assert image_urls == {"https://example.com/a.jpg", "https://example.com/b.jpg"}
+
+
+def test_exact_dedupe_keeps_different_sizes():
+    plan = make_plan()
+    plan["fields"]["images"]["transform"] = ["absolute_url", "dedupe"]
+    html = HTML.replace('<img src="/a.jpg">', '<img src="/a_300x200.jpg">', 1)
+
+    result = execute_plan(plan, html, URL)
+
+    assert result.ok, result.errors
+    image_urls = {item["url"] for item in result.media if item["type"] == "image"}
+    assert image_urls == {
+        "https://example.com/a.jpg",
+        "https://example.com/a_300x200.jpg",
+    }
+
+
+def test_dedupe_media_only_for_media_fields():
+    plan = make_plan()
+    plan["fields"]["source"]["transform"] = ["dedupe_media"]
+
+    validation = validate_plan(plan)
+
+    assert not validation.ok
+    assert any("dedupe_media" in error for error in validation.errors)
